@@ -22,10 +22,10 @@ func Statuses() (map[string]string, error) {
 }
 
 // Play starts the players matching the pattern. Without a pattern it resumes a single player,
-// the one that was playing last (see LastPlayed), not every paused one: an old paused voice
-// message must not start along with the video. Nothing happens while a player is playing.
-// Without a known last player (no daemon, or no player played since it started), playerctl
-// picks one.
+// the paused one that was playing last (see LastPlayed), not every paused one: an old paused
+// voice message must not start along with the video. Nothing happens while a player is playing.
+// Without a known last player (no daemon, or no player played since it started), the only
+// paused player is resumed, or, with several, playerctl picks one.
 func Play(playerPattern string) error {
 	if playerPattern != "" {
 		_, err := RunPlayerCtl("play", playerPattern, false)
@@ -68,12 +68,21 @@ func anyPlaying(statuses map[string]string) bool {
 	return false
 }
 
+// playLastPlayed resumes the paused player that was playing last. Stopped players are no
+// candidates: a closed browser tab can stay around as a stopped player, and playing it does
+// nothing, even when it was the one that played last.
 func playLastPlayed(statuses map[string]string) error {
-	players := make([]string, 0, len(statuses))
-	for player := range statuses {
-		players = append(players, player)
+	var paused []string
+	for player, status := range statuses {
+		if status == "Paused" {
+			paused = append(paused, player)
+		}
 	}
-	if player := LastPlayed(players); player != "" {
+	player := LastPlayed(paused)
+	if player == "" && len(paused) == 1 {
+		player = paused[0]
+	}
+	if player != "" {
 		_, err := util.ExecCommand("playerctl", "--player", player, "play")
 		return err
 	}

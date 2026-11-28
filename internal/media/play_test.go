@@ -81,7 +81,10 @@ func TestPlayAndToggle(t *testing.T) {
 	}{
 		{"play resumes the last player", Play, "", "beeper\tPaused\nfirefox\tPaused", []string{"playerctl --player firefox play"}},
 		{"play while one plays", Play, "", "beeper\tPaused\nfirefox\tPlaying", nil},
-		{"play without history", Play, "", "spotify\tPaused", []string{"playerctl play"}},
+		{"play the only paused player without history", Play, "", "spotify\tPaused", []string{"playerctl --player spotify play"}},
+		{"play without history", Play, "", "spotify\tPaused\nvlc\tPaused", []string{"playerctl play"}},
+		{"play skips a stopped player that played last", Play, "", "beeper\tPaused\nfirefox\tStopped", []string{"playerctl --player beeper play"}},
+		{"toggle skips a stopped player that played last", TogglePlayPause, "", "beeper\tPaused\nfirefox\tStopped", []string{"playerctl --player beeper play"}},
 		{"toggle resumes the last player", TogglePlayPause, "", "beeper\tPaused\nfirefox\tPaused", []string{"playerctl --player firefox play"}},
 		{"toggle pauses all", TogglePlayPause, "", "beeper\tPaused\nfirefox\tPlaying", []string{"playerctl --all-players pause"}},
 	}

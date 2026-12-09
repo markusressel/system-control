@@ -39,6 +39,8 @@ func init() {
 		return Apply(d, -1, -1, 1.0)
 	}, "1"))
 
+	register("display.redshift.blackout", withSetLock(hasNoArgs), true, runBlackout)
+
 	register("display.redshift.color-temperature", withSetLock(isQuery("temperature", "-1")), true, runColorTemperature)
 	register("display.redshift.color-temperature.inc", noLock, false, colorTemperatureChannel.stepOp(1))
 	register("display.redshift.color-temperature.dec", noLock, false, colorTemperatureChannel.stepOp(-1))
@@ -59,6 +61,9 @@ func noLock(daemon.Args) string { return "" }
 func isQuery(flag, unset string) func(daemon.Args) bool {
 	return func(a daemon.Args) bool { return a.Flag(flag) == unset }
 }
+
+// hasNoArgs reports whether an invocation has no positional argument, so it just queries.
+func hasNoArgs(a daemon.Args) bool { return len(a.Pos) == 0 }
 
 // withSetLock locks only invocations that change something.
 func withSetLock(query func(daemon.Args) bool) lockPolicy {
@@ -226,7 +231,8 @@ func setBrightness(displayName string, value float64, format string) ([]string, 
 	var lastSet float64
 	for _, d := range displays {
 		newBrightness := ClampBrightnessToConfig(value)
-		if newBrightness != LastBrightness(d) {
+		// the same brightness still ends a blackout
+		if newBrightness != LastBrightness(d) || BlackedOut(d) {
 			if err := Apply(d, -1, newBrightness, -1); err != nil {
 				return nil, err
 			}
@@ -334,4 +340,33 @@ func renderFormat(a daemon.Args, lines []string) []string {
 		}
 	}
 	return out
+}
+
+// runBlackout prints whether each selected display is blacked out, after changing it to the
+// state of the argument (on, off, toggle), if one is given. It is run with the redshift lock
+// held when it changes something, see the op registration.
+func runBlackout(ctx context.Context, a daemon.Args) ([]string, error) {
+	displays, err := ParseDisplays(a.Flag("display"))
+	if err != nil {
+		return nil, err
+	}
+	var lines []string
+	for _, d := range displays {
+		current := BlackedOut(d)
+		if !hasNoArgs(a) {
+			arg, _ := a.Arg(0)
+			wanted, err := parseBlackout(arg, current)
+			if err != nil {
+				return nil, err
+			}
+			if wanted != current {
+				if err := SetBlackout(d, wanted); err != nil {
+					return nil, err
+				}
+			}
+			current = wanted
+		}
+		lines = append(lines, blackoutText(current))
+	}
+	return lines, nil
 }

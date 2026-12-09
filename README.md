@@ -72,7 +72,7 @@ arguments as `system-control`, but starts in about 1 ms and uses very little mem
 Commands the daemon handles today: `audio volume` (+ `inc`, `dec`, `set`, `mute`, `unmute`, `toggle-mute`,
 `muted`, `save`, `restore`), `audio sink` and `audio source` (`active`, `switch`, sinks also `next`, `previous`),
 `audio device profile`, `display backlight brightness` (+ `inc`, `dec`, `set`), `display redshift brightness`,
-`color-temperature` and `gamma` (+ `inc`, `dec`, `reset`), `keyboard brightness` (+ `inc`, `dec`), `touchpad`
+`color-temperature` and `gamma` (+ `inc`, `dec`, `reset`), `display redshift blackout`, `keyboard brightness` (+ `inc`, `dec`), `touchpad`
 (`on`, `off`, `set`, `toggle`, `toggleVerticalScrollDirection`), `media` (`status`, `position`, `players`, `play`,
 `pause`, `togglePlayPause`, `stop`, `next`, `previous`), `battery remaining`, `mouse battery`, `session locked`,
 `bluetooth connected` and `fan mode`.
@@ -432,6 +432,18 @@ Display: DisplayPort-1
 > system-control display redshift color-temperature inc
 > system-control display redshift color-temperature dec
 > system-control display redshift color-temperature reset
+```
+
+A blackout turns a display black (gamma 0, below the lowest brightness) and back. Color temperature and gamma
+changes meanwhile apply when it comes back; setting a brightness or `redshift reset` also brings it back.
+
+```shell
+> system-control display redshift blackout -d DisplayPort-1
+off
+> system-control display redshift blackout toggle -d DisplayPort-1
+on
+> system-control display redshift blackout -d DisplayPort-1 --watch
+on
 ```
 
 ```shell

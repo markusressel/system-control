@@ -140,8 +140,16 @@ func ClampColorTemperatureToConfig(colorTemperature int64) int64 {
 }
 
 // Apply sets color temperature, brightness and gamma of the display (-1 keeps the last value)
-// and remembers them.
+// and remembers them. A blacked out display stays black and only remembers them, unless the
+// brightness is set: that ends the blackout.
 func Apply(display util.DisplayInfo, colorTemperature int64, brightness float64, gamma float64) (err error) {
+	blackedOut := BlackedOut(display)
+	if blackedOut && brightness != -1 {
+		if err := saveBlackout(display, false); err != nil {
+			return err
+		}
+		blackedOut = false
+	}
 	if colorTemperature == -1 {
 		colorTemperature = LastColorTemperature(display)
 	}
@@ -158,9 +166,11 @@ func Apply(display util.DisplayInfo, colorTemperature int64, brightness float64,
 	}
 	displayIndex := slices.IndexFunc(displays, func(d util.DisplayInfo) bool { return d.Name == display.Name })
 
-	err = SetRedshiftCBG(displayIndex, colorTemperature, brightness, gamma)
-	if err != nil {
-		return err
+	if !blackedOut {
+		err = SetRedshiftCBG(displayIndex, colorTemperature, brightness, gamma)
+		if err != nil {
+			return err
+		}
 	}
 
 	err = saveLastSetColorTemperature(display, colorTemperature)
@@ -220,8 +230,11 @@ func SetRedshiftCBG(displayIndex int, colorTemperature int64, brightness float64
 	return err
 }
 
-// Reset removes any redshift from the display.
+// Reset removes any redshift from the display, and its blackout.
 func Reset(display util.DisplayInfo) (err error) {
+	if err := saveBlackout(display, false); err != nil {
+		return err
+	}
 	args := []string{
 		"-x", // reset previous "mode"
 		"-P", // reset previous gamma ramps

@@ -297,3 +297,82 @@ func TestSetBrightness_AnotherWriterStopsTheFade(t *testing.T) {
 
 	assert.Equal(t, 0.95, LastBrightness(dp1))
 }
+
+func TestSetBrightness_InstantWithoutFade(t *testing.T) {
+	tests := []struct {
+		name string
+		// setup runs with the redshift lock held, the brightness being 1.0
+		setup   func(t *testing.T, d util.DisplayInfo)
+		value   float64
+		daemon  bool
+		wantOut string
+		// wantRuns is the number of redshift runs after the setup
+		wantRuns int
+	}{
+		{name: "in the daemon without a fade", daemon: true, value: 0.3, wantOut: "0.30", wantRuns: 1},
+		{name: "without the daemon", daemon: false, value: 0.3, wantOut: "0.30", wantRuns: 1},
+		{
+			name: "ends a fade towards another value", daemon: true, value: 0.5, wantOut: "0.50", wantRuns: 1,
+			setup: func(t *testing.T, d util.DisplayInfo) { require.NoError(t, SetBrightness(d, 0.1)) },
+		},
+		{
+			name: "ends a fade towards the same value", daemon: true, value: 0.1, wantOut: "0.10", wantRuns: 1,
+			setup: func(t *testing.T, d util.DisplayInfo) { require.NoError(t, SetBrightness(d, 0.1)) },
+		},
+		{
+			name: "ends a blackout", daemon: true, value: 1.0, wantOut: "1.00", wantRuns: 1,
+			setup: func(t *testing.T, d util.DisplayInfo) { require.NoError(t, SetBlackout(d, true)) },
+		},
+		{name: "same value does nothing", daemon: true, value: 1.0, wantOut: "1.00", wantRuns: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			applied := fadingDaemon(t, 10*time.Second)
+			inDaemon = func() bool { return tt.daemon }
+			dp1 := util.DisplayInfo{Name: "DP-1"}
+			require.NoError(t, Apply(dp1, -1, 1.0, -1))
+			var before int
+			var out []string
+			func() {
+				unlock, err := daemon.AcquireLock(LockName)
+				require.NoError(t, err)
+				defer unlock()
+				if tt.setup != nil {
+					tt.setup(t, dp1)
+				}
+				before = len(applied())
+
+				out, err = setBrightness("DP-1", tt.value, "%.2f", false)
+				require.NoError(t, err)
+				assert.False(t, fading(dp1), "no fade runs")
+			}()
+			assert.Equal(t, []string{tt.wantOut}, out)
+			assert.Equal(t, tt.value, LastBrightness(dp1))
+			assert.Equal(t, tt.value, BrightnessTarget(dp1))
+
+			// the ended fade does not move the brightness any more
+			waitForFades(t)
+			assert.Len(t, applied(), before+tt.wantRuns)
+		})
+	}
+}
+
+func TestSetBrightness_WithFadeFades(t *testing.T) {
+	applied := fadingDaemon(t, 200*time.Millisecond)
+	dp1 := util.DisplayInfo{Name: "DP-1"}
+	require.NoError(t, Apply(dp1, -1, 1.0, -1))
+
+	func() {
+		unlock, err := daemon.AcquireLock(LockName)
+		require.NoError(t, err)
+		defer unlock()
+		out, err := setBrightness("DP-1", 0.3, "%.2f", true)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"0.30"}, out, "prints the target")
+		assert.True(t, fading(dp1))
+	}()
+	waitForFades(t)
+
+	assert.Greater(t, len(applied()), 3, "fades in steps: %v", applied())
+	assert.Equal(t, 0.3, LastBrightness(dp1))
+}

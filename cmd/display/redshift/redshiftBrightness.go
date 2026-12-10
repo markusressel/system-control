@@ -10,8 +10,10 @@ var brightnessCmd = &cobra.Command{
 	Short: "Show current display brightness",
 	Long: `Show the current display brightness, or set it with --brightness.
 
-With the daemon running, a new brightness fades in the background (see
-redshift.brightnessFadeDuration in the configuration) and the target is printed.`,
+A new brightness is set at once and ends a fade that runs for the display.
+With --fade and the daemon running, it fades there in the background instead (see
+redshift.brightnessFadeDuration in the configuration) and the target is printed.
+Without the daemon, --fade sets it at once too.`,
 	RunE: commandutil.OpRunE("display.redshift.brightness"),
 }
 
@@ -22,6 +24,12 @@ func init() {
 		"brightness", "b",
 		-1,
 		"Brightness value to set (between 0.1 and 1.0)",
+	)
+
+	brightnessCmd.Flags().Bool(
+		"fade",
+		false,
+		"Fade to the brightness in the daemon instead of setting it at once",
 	)
 
 	brightnessCmd.Flags().StringP(

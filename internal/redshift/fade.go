@@ -98,6 +98,22 @@ func SetBrightness(display util.DisplayInfo, value float64) error {
 	return nil
 }
 
+// SetBrightnessNow changes the brightness of the display to value (already clamped) at once,
+// also in the daemon, and ends a fade that runs for the display: the new value wins. The caller
+// holds the redshift lock.
+func SetBrightnessNow(display util.DisplayInfo, value float64) error {
+	stopFade(display)
+	return Apply(display, -1, value, -1)
+}
+
+// fading reports whether a fade runs for the display.
+func fading(display util.DisplayInfo) bool {
+	fader.mu.Lock()
+	defer fader.mu.Unlock()
+	_, ok := fader.fades[display.Name]
+	return ok
+}
+
 // stopFade ends a running fade of the display where it is.
 func stopFade(display util.DisplayInfo) {
 	fader.mu.Lock()

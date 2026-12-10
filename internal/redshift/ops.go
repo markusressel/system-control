@@ -200,7 +200,7 @@ func runBrightness(ctx context.Context, a daemon.Args) ([]string, error) {
 		line, err := queryBrightness(a.Flag("display"), a.Flag("format"))
 		return []string{line}, err
 	}
-	return setBrightness(a.Flag("display"), value, a.Flag("format"))
+	return setBrightness(a.Flag("display"), value, a.Flag("format"), a.Flag("fade") == "true")
 }
 
 // queryBrightness returns the formatted last set brightness of the given display
@@ -221,9 +221,10 @@ func queryBrightness(displayName string, format string) (string, error) {
 	return fmt.Sprintf(format, lastSet), nil
 }
 
-// setBrightness is run with the redshift lock held, see the op registration. In the daemon the
-// brightness fades and the target is printed, see SetBrightness.
-func setBrightness(displayName string, value float64, format string) ([]string, error) {
+// setBrightness is run with the redshift lock held, see the op registration. The brightness is
+// set at once and a running fade ends, see SetBrightnessNow. With fade, the daemon fades to it
+// and the target is printed, see SetBrightness.
+func setBrightness(displayName string, value float64, format string, fade bool) ([]string, error) {
 	displays, err := ParseDisplays(displayName)
 	if err != nil {
 		return nil, err
@@ -232,6 +233,16 @@ func setBrightness(displayName string, value float64, format string) ([]string, 
 	var lastSet float64
 	for _, d := range displays {
 		newBrightness := ClampBrightnessToConfig(value)
+		if !fade {
+			// the same brightness still ends a blackout or a fade towards another one
+			if newBrightness != LastBrightness(d) || BlackedOut(d) || fading(d) {
+				if err := SetBrightnessNow(d, newBrightness); err != nil {
+					return nil, err
+				}
+			}
+			lastSet = LastBrightness(d)
+			continue
+		}
 		// the same brightness still ends a blackout
 		if newBrightness != BrightnessTarget(d) || BlackedOut(d) {
 			if err := SetBrightness(d, newBrightness); err != nil {

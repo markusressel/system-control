@@ -57,10 +57,14 @@ type DaemonConfig struct {
 }
 
 type RedshiftConfig struct {
-	TransitionDuration time.Duration                  `mapstructure:"transitionDuration" yaml:"transitionDuration"`
-	Brightness         RedshiftBrightnessConfig       `mapstructure:"brightness" yaml:"brightness"`
-	ColorTemperature   RedshiftColorTemperatureConfig `mapstructure:"colorTemperature" yaml:"colorTemperature"`
-	Gamma              RedshiftGammaConfig            `mapstructure:"gamma" yaml:"gamma"`
+	TransitionDuration time.Duration `mapstructure:"transitionDuration" yaml:"transitionDuration"`
+	// BrightnessFadeDuration is how long the daemon takes to fade the brightness across the
+	// whole brightness range; smaller changes take the square root of their share of it.
+	// 0 sets it at once.
+	BrightnessFadeDuration time.Duration                  `mapstructure:"brightnessFadeDuration" yaml:"brightnessFadeDuration"`
+	Brightness             RedshiftBrightnessConfig       `mapstructure:"brightness" yaml:"brightness"`
+	ColorTemperature       RedshiftColorTemperatureConfig `mapstructure:"colorTemperature" yaml:"colorTemperature"`
+	Gamma                  RedshiftGammaConfig            `mapstructure:"gamma" yaml:"gamma"`
 }
 
 type RedshiftBrightnessConfig struct {
@@ -200,6 +204,7 @@ func ensureConfigDirExists() error {
 
 func setDefaultValues() {
 	viper.SetDefault("redshift.transitionDuration", 60*time.Minute)
+	viper.SetDefault("redshift.brightnessFadeDuration", time.Second)
 	viper.SetDefault("redshift.brightness.minimumBrightness", 0.1)
 	viper.SetDefault("redshift.brightness.maximumBrightness", 1.0)
 	viper.SetDefault("redshift.colorTemperature.minimumColorTemperature", 1000)

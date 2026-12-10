@@ -8,8 +8,11 @@ import (
 var brightnessCmd = &cobra.Command{
 	Use:   "brightness",
 	Short: "Show current display brightness",
-	Long:  ``,
-	RunE:  commandutil.OpRunE("display.redshift.brightness"),
+	Long: `Show the current display brightness, or set it with --brightness.
+
+With the daemon running, a new brightness fades in the background (see
+redshift.brightnessFadeDuration in the configuration) and the target is printed.`,
+	RunE: commandutil.OpRunE("display.redshift.brightness"),
 }
 
 func init() {

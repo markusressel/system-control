@@ -29,7 +29,7 @@ func init() {
 	register("display.redshift.brightness.inc", noLock, false, brightnessChannel.stepOp(1))
 	register("display.redshift.brightness.dec", noLock, false, brightnessChannel.stepOp(-1))
 	register("display.redshift.brightness.reset", constLock, false, resetEach(func(d util.DisplayInfo) error {
-		return Apply(d, -1, 1.0, -1)
+		return SetBrightness(d, 1.0)
 	}, "1"))
 
 	register("display.redshift.gamma", withSetLock(isQuery("gamma", "-1")), true, runGamma, formatOutput)
@@ -116,8 +116,8 @@ var brightnessChannel = channel{
 		return step, validateStep(step)
 	},
 	apply: func(d util.DisplayInfo, delta float64) (string, error) {
-		value := ClampBrightnessToConfig(LastBrightness(d) + delta)
-		return fmt.Sprintf("%.2f", value), Apply(d, -1, value, -1)
+		value := ClampBrightnessToConfig(BrightnessTarget(d) + delta)
+		return fmt.Sprintf("%.2f", value), SetBrightness(d, value)
 	},
 }
 
@@ -221,7 +221,8 @@ func queryBrightness(displayName string, format string) (string, error) {
 	return fmt.Sprintf(format, lastSet), nil
 }
 
-// setBrightness is run with the redshift lock held, see the op registration.
+// setBrightness is run with the redshift lock held, see the op registration. In the daemon the
+// brightness fades and the target is printed, see SetBrightness.
 func setBrightness(displayName string, value float64, format string) ([]string, error) {
 	displays, err := ParseDisplays(displayName)
 	if err != nil {
@@ -232,12 +233,12 @@ func setBrightness(displayName string, value float64, format string) ([]string, 
 	for _, d := range displays {
 		newBrightness := ClampBrightnessToConfig(value)
 		// the same brightness still ends a blackout
-		if newBrightness != LastBrightness(d) || BlackedOut(d) {
-			if err := Apply(d, -1, newBrightness, -1); err != nil {
+		if newBrightness != BrightnessTarget(d) || BlackedOut(d) {
+			if err := SetBrightness(d, newBrightness); err != nil {
 				return nil, err
 			}
 		}
-		lastSet = LastBrightness(d)
+		lastSet = BrightnessTarget(d)
 	}
 	return []string{fmt.Sprintf(format, lastSet)}, nil
 }

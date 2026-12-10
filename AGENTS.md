@@ -65,6 +65,11 @@ Run the three CI checks before reporting a task done.
   mutates by argument sets `Op.LockFor` instead of `Op.Lock`. Slow relative steps (inc/dec of redshift) are
   summed with `daemon.Accumulator` and applied in one go by whoever gets the lock; a step that can't get it in time
   withdraws itself and fails, see `internal/redshift/coalesce.go`.
+- **Brightness fades:** redshift brightness changes go through `redshift.SetBrightness`, which in the daemon only
+  plans a new `fadeCurve` (eased cubic, keeps position and speed of a running fade) for a per-display fade goroutine
+  (`internal/redshift/fade.go`) and returns. Each step takes the redshift lock and applies with `Apply`, so `--watch`
+  sees every step. A fade stops if the stored brightness is not the one it applied last (somebody else set it) or the
+  display is blacked out. Relative steps start from `BrightnessTarget`, not from the stored value.
 - **Observability:** `system-control daemon status` (`-w` live view, `--json`) shows watchers with their current
   value, per-op calls/latency/drops/failures and source health. A source's health is the status func of `RegisterSource`.
   The structured form is `StatusInfo` (`STATUS json`), `RenderStatus` draws it.

@@ -3,6 +3,10 @@ redshift:
     minimumBrightness: 0.1
     maximumBrightness: 1.0
   transitionDuration: 2s
+  # Brightness changes fade in the running daemon, easing in and out: this is the time for the whole
+  # range from minimumBrightness to maximumBrightness. Smaller changes take the square root of their
+  # share (a tenth of the range: about a third of it). 0 sets it at once.
+  brightnessFadeDuration: 1s
 daemon:
   # How often watched state is re-queried (--watch), in addition to change notifications.
   pollIntervals:

@@ -425,6 +425,13 @@ Display: DisplayPort-1
 > system-control display redshift brightness reset
 ```
 
+With the daemon running, every brightness change (`-b`, `inc`, `dec`, `reset`) fades from the current value to the
+new one in the background and the command returns at once. The fade eases in and out.
+`redshift.brightnessFadeDuration` (default `1s`, `0` turns it off) is the time for the whole range from
+`minimumBrightness` to `maximumBrightness`. Smaller changes take the square root of their share: a tenth of the range
+takes about a third of it, so small steps stay quick. A change during a fade turns from where it is at the speed it
+has, `inc`/`dec` add to its target, and `--watch` prints every step. Without the daemon the brightness is set at once.
+
 ```shell
 > system-control display redshift color-temperature
 4500

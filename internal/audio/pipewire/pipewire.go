@@ -1,38 +1,75 @@
 package pipewire
 
 import (
+	"errors"
 	"fmt"
+	"path"
 	"strconv"
+	"strings"
 
 	"github.com/markusressel/system-control/internal/util"
 )
 
-// RotateActiveSinkPipewire switches the default sink and moves all existing sink inputs to the next available sink in the list
-func RotateActiveSinkPipewire(reverse bool) error {
+// RotateActiveSinkPipewire switches the default sink and moves all existing sink inputs to the next available sink in
+// the list. Sinks whose name or description matches one of the skip patterns (globs, case-insensitive) are left out.
+func RotateActiveSinkPipewire(reverse bool, skip []string) error {
 	state := PwDump()
-	allSinks := state.GetSinkNodes()
 	activeNode, err := state.GetDefaultSinkNode()
 	if err != nil {
 		return err
 	}
+	nextSink, err := NextSink(state.GetSinkNodes(), activeNode.Id, reverse, skip)
+	if err != nil {
+		return err
+	}
+	return state.SwitchSinkTo(nextSink)
+}
 
-	indexOfActiveSink := -1
-	for idx, sink := range allSinks {
-		if sink.Id == activeNode.Id {
-			indexOfActiveSink = idx
+// NextSink returns the sink after the active one (before it, with reverse), wrapping around and leaving out sinks
+// that match a skip pattern. A skipped or unknown active sink counts from its place in the list of all sinks.
+func NextSink(sinks []InterfaceNode, activeId int, reverse bool, skip []string) (InterfaceNode, error) {
+	for _, pattern := range skip {
+		if _, err := path.Match(pattern, ""); err != nil {
+			return InterfaceNode{}, fmt.Errorf("invalid skip pattern %q: %w", pattern, err)
+		}
+	}
+	count := len(sinks)
+	step := 1
+	if reverse {
+		step = -1
+	}
+	position := -1
+	for idx, sink := range sinks {
+		if sink.Id == activeId {
+			position = idx
 			break
 		}
 	}
-
-	var indexOfNextSink = indexOfActiveSink
-	if reverse {
-		indexOfNextSink = (len(allSinks) + (indexOfActiveSink - 1)) % (len(allSinks))
-	} else {
-		indexOfNextSink = (indexOfActiveSink + 1) % (len(allSinks))
+	if position < 0 && reverse {
+		position = count // the first step goes to the last sink
 	}
+	for i := 1; i <= count; i++ {
+		sink := sinks[((position+step*i)%count+count)%count]
+		if !matchesSkip(sink, skip) {
+			return sink, nil
+		}
+	}
+	return InterfaceNode{}, errors.New("no sink left to switch to")
+}
 
-	nextSink := allSinks[indexOfNextSink]
-	return state.SwitchSinkTo(nextSink)
+// matchesSkip tells whether the name or description of the node matches one of the patterns, ignoring case.
+func matchesSkip(node InterfaceNode, patterns []string) bool {
+	name, _ := node.GetName()
+	description, _ := node.GetDescription()
+	for _, pattern := range patterns {
+		pattern = strings.ToLower(pattern)
+		for _, value := range []string{name, description} {
+			if matched, _ := path.Match(pattern, strings.ToLower(value)); matched && value != "" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // unpinStream removes the target a stream was moved to (by an earlier switch, or pavucontrol), so it

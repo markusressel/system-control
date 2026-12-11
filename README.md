@@ -242,13 +242,16 @@ Sink #64
 0
 
 // switch active sink to a sink which contains the given text: the running streams move along and keep following
-// the default, f.e. back to Bluetooth headphones that reconnect
+// the default, f.e. back to Bluetooth headphones that reconnect. A sink that isn't there yet (a profile that was
+// just activated) is waited for up to 2 seconds.
 > system-control audio sink switch "Built-in"
 > system-control audio sink switch "X-Fi"
 > system-control audio sink switch "NVIDIA"
 
 > system-control audio sink next
 > system-control audio sink previous
+// leave out sinks whose name or description matches a glob (case-insensitive)
+> system-control audio sink next --skip "*loudness*" --skip "bluez_output.*"
 
 // the same for the default source (input, f.e. a microphone); switching moves the recording streams along
 > system-control audio source active -c name

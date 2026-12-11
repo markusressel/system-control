@@ -1,12 +1,16 @@
 package audio
 
 import (
+	"context"
+	"fmt"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/markusressel/system-control/internal/audio/pipewire"
 	"github.com/markusressel/system-control/internal/persistence"
+	"github.com/markusressel/system-control/internal/util"
 )
 
 func fakeNode(id int, name string, volume float64, muted bool) pipewire.InterfaceNode {
@@ -279,5 +283,63 @@ func TestMute_ToggleWithoutState(t *testing.T) {
 
 	if lines, err := s.Mute("", "", MuteToggle); err == nil {
 		t.Errorf("toggle without a mute state = %v, want an error", lines)
+	}
+}
+
+// A sink of a profile that was just activated shows up a moment later: SwitchSink waits for it.
+func TestSwitchSink_WaitsForASinkThatShowsUpLater(t *testing.T) {
+	previousWait := switchWait
+	switchWait = time.Second
+	t.Cleanup(func() { switchWait = previousWait })
+
+	const empty = `[]`
+	const withSink = `[{"id": 5, "type": "PipeWire:Interface:Node", "info": {"props": {
+		"node.name": "alsa_output.pci.iec958-stereo", "node.description": "Digital Stereo (IEC958)",
+		"media.class": "Audio/Sink"}}}]`
+	dumps := 0
+	var defaultSet []string
+	restore := util.SetRunner(func(ctx context.Context, command string, args ...string) (string, error) {
+		switch command {
+		case "pw-dump":
+			dumps++
+			if dumps < 3 {
+				return empty, nil
+			}
+			return withSink, nil
+		case "pw-metadata":
+			defaultSet = append(defaultSet, strings.Join(args, " "))
+			return "", nil
+		}
+		return "", fmt.Errorf("unexpected command %s", command)
+	})
+	t.Cleanup(restore)
+
+	if err := SwitchSink("IEC958"); err != nil {
+		t.Fatal(err)
+	}
+	if dumps != 3 {
+		t.Errorf("pw-dump ran %d times, want 3", dumps)
+	}
+	if len(defaultSet) != 1 || !strings.Contains(defaultSet[0], "alsa_output.pci.iec958-stereo") {
+		t.Errorf("default set with %v", defaultSet)
+	}
+}
+
+func TestSwitchSink_GivesUpAfterTheWait(t *testing.T) {
+	previousWait := switchWait
+	switchWait = 250 * time.Millisecond
+	t.Cleanup(func() { switchWait = previousWait })
+	restore := util.SetRunner(func(ctx context.Context, command string, args ...string) (string, error) {
+		return `[]`, nil
+	})
+	t.Cleanup(restore)
+
+	start := time.Now()
+	err := SwitchSink("IEC958")
+	if err == nil || err.Error() != "no sink found" {
+		t.Fatalf("err = %v, want no sink found", err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Errorf("gave up after %v", elapsed)
 	}
 }

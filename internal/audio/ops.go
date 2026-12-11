@@ -105,7 +105,7 @@ func init() {
 	daemon.Register(daemon.Op{
 		Name: "audio.sink.next",
 		Run: func(ctx context.Context, a daemon.Args) ([]string, error) {
-			return nil, pipewire.RotateActiveSinkPipewire(false)
+			return nil, pipewire.RotateActiveSinkPipewire(false, a.List("skip"))
 		},
 		Invalidates: []string{"audio."},
 	})
@@ -113,7 +113,7 @@ func init() {
 	daemon.Register(daemon.Op{
 		Name: "audio.sink.previous",
 		Run: func(ctx context.Context, a daemon.Args) ([]string, error) {
-			return nil, pipewire.RotateActiveSinkPipewire(true)
+			return nil, pipewire.RotateActiveSinkPipewire(true, a.List("skip"))
 		},
 		Invalidates: []string{"audio."},
 	})

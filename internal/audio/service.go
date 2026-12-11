@@ -370,14 +370,28 @@ func (s *Service) Restore(device string, stream string) ([]string, error) {
 	return lines, nil
 }
 
-// SwitchSink makes the single sink matching the search string the default sink.
+// switchWait is how long SwitchSink waits for a sink that isn't there yet: a sink of a profile that was just
+// activated ("device profile X; sink switch Y") shows up in the graph a moment later.
+var switchWait = 2 * time.Second
+
+const switchRetry = 100 * time.Millisecond
+
+// SwitchSink makes the single sink matching the search string the default sink. Without a match it tries again for
+// switchWait.
 func SwitchSink(search string) error {
-	state := pipewire.PwDump()
-	sink, err := findSingleNode(state, search, pipewire.MediaClassAudioSink, "sink")
-	if err != nil {
-		return err
+	deadline := time.Now().Add(switchWait)
+	for {
+		state := pipewire.PwDump()
+		sink, err := findSingleNode(state, search, pipewire.MediaClassAudioSink, "sink")
+		if err == nil {
+			return state.SwitchSinkTo(sink)
+		}
+		var notFound notFoundError
+		if !errors.As(err, &notFound) || !time.Now().Add(switchRetry).Before(deadline) {
+			return err
+		}
+		time.Sleep(switchRetry)
 	}
-	return state.SwitchSinkTo(sink)
 }
 
 // SwitchSource makes the single source matching the search string the default source.
@@ -390,6 +404,11 @@ func SwitchSource(search string) error {
 	return state.SwitchSourceTo(source)
 }
 
+// notFoundError says that no node matched the search string.
+type notFoundError struct{ kind string }
+
+func (e notFoundError) Error() string { return "no " + e.kind + " found" }
+
 // findSingleNode returns the one node of the media class whose name or description contains the search string.
 func findSingleNode(state pipewire.GraphState, search string, mediaClass string, kind string) (pipewire.InterfaceNode, error) {
 	var found []pipewire.InterfaceNode
@@ -400,7 +419,7 @@ func findSingleNode(state pipewire.GraphState, search string, mediaClass string,
 	}
 
 	if len(found) == 0 {
-		return pipewire.InterfaceNode{}, fmt.Errorf("no %s found", kind)
+		return pipewire.InterfaceNode{}, notFoundError{kind}
 	}
 	if len(found) > 1 {
 		names := make([]string, len(found))

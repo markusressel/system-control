@@ -242,7 +242,7 @@ func TestSetBrightness_StepsDuringAFadeAddUp(t *testing.T) {
 	require.NoError(t, Apply(dp1, -1, 1.0, -1))
 
 	for range 3 {
-		_, err := brightnessChannel.apply(dp1, -0.1)
+		_, err := brightnessChannel.apply(dp1, -0.1, true)
 		require.NoError(t, err)
 	}
 	assert.InDelta(t, 0.7, BrightnessTarget(dp1), 1e-9)
@@ -375,4 +375,35 @@ func TestSetBrightness_WithFadeFades(t *testing.T) {
 
 	assert.Greater(t, len(applied()), 3, "fades in steps: %v", applied())
 	assert.Equal(t, 0.3, LastBrightness(dp1))
+}
+
+func TestStep_WithoutFadeIsAtOnce(t *testing.T) {
+	applied := fadingDaemon(t, time.Second)
+	dp1 := util.DisplayInfo{Name: "DP-1"}
+	require.NoError(t, Apply(dp1, -1, 1.0, -1))
+
+	line, err := brightnessChannel.apply(dp1, -0.1, false)
+	require.NoError(t, err)
+	waitForFades(t)
+
+	assert.Equal(t, "0.90", line)
+	// one apply, no steps of a fade in between
+	assert.Equal(t, []float64{1.0, 0.9}, applied())
+	assert.InDelta(t, 0.9, LastBrightness(dp1), 1e-9)
+}
+
+func TestStep_WithoutFadeEndsARunningFade(t *testing.T) {
+	fadingDaemon(t, time.Second)
+	dp1 := util.DisplayInfo{Name: "DP-1"}
+	require.NoError(t, Apply(dp1, -1, 1.0, -1))
+
+	_, err := brightnessChannel.apply(dp1, -0.5, true)
+	require.NoError(t, err)
+	// from the target of the fade, at once
+	_, err = brightnessChannel.apply(dp1, -0.1, false)
+	require.NoError(t, err)
+	waitForFades(t)
+
+	assert.InDelta(t, 0.4, LastBrightness(dp1), 1e-9)
+	assert.False(t, fading(dp1))
 }

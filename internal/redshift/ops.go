@@ -28,14 +28,14 @@ func init() {
 	register("display.redshift.brightness", withSetLock(isQuery("brightness", "-1")), true, runBrightness, formatOutput)
 	register("display.redshift.brightness.inc", noLock, false, brightnessChannel.stepOp(1))
 	register("display.redshift.brightness.dec", noLock, false, brightnessChannel.stepOp(-1))
-	register("display.redshift.brightness.reset", constLock, false, resetEach(func(d util.DisplayInfo) error {
-		return SetBrightness(d, 1.0)
+	register("display.redshift.brightness.reset", constLock, false, resetEach(func(d util.DisplayInfo, fade bool) error {
+		return setBrightnessTo(d, 1.0, fade)
 	}, "1"))
 
 	register("display.redshift.gamma", withSetLock(isQuery("gamma", "-1")), true, runGamma, formatOutput)
 	register("display.redshift.gamma.inc", noLock, false, gammaChannel.stepOp(1))
 	register("display.redshift.gamma.dec", noLock, false, gammaChannel.stepOp(-1))
-	register("display.redshift.gamma.reset", constLock, false, resetEach(func(d util.DisplayInfo) error {
+	register("display.redshift.gamma.reset", constLock, false, resetEach(func(d util.DisplayInfo, _ bool) error {
 		return Apply(d, -1, -1, 1.0)
 	}, "1"))
 
@@ -44,7 +44,7 @@ func init() {
 	register("display.redshift.color-temperature", withSetLock(isQuery("temperature", "-1")), true, runColorTemperature)
 	register("display.redshift.color-temperature.inc", noLock, false, colorTemperatureChannel.stepOp(1))
 	register("display.redshift.color-temperature.dec", noLock, false, colorTemperatureChannel.stepOp(-1))
-	register("display.redshift.color-temperature.reset", constLock, false, resetEach(func(d util.DisplayInfo) error {
+	register("display.redshift.color-temperature.reset", constLock, false, resetEach(func(d util.DisplayInfo, _ bool) error {
 		return Apply(d, 6500, -1, -1)
 	}, "6500"))
 }
@@ -102,8 +102,9 @@ type channel struct {
 	name string
 	// step reads and checks the --step of an invocation
 	step func(a daemon.Args) (float64, error)
-	// apply changes the last value of the display by delta and returns the new value as printed
-	apply func(d util.DisplayInfo, delta float64) (string, error)
+	// apply changes the last value of the display by delta and returns the new value as printed;
+	// fade (--fade) fades to it where the channel can, else it is set at once
+	apply func(d util.DisplayInfo, delta float64, fade bool) (string, error)
 }
 
 var brightnessChannel = channel{
@@ -115,9 +116,9 @@ var brightnessChannel = channel{
 		}
 		return step, validateStep(step)
 	},
-	apply: func(d util.DisplayInfo, delta float64) (string, error) {
+	apply: func(d util.DisplayInfo, delta float64, fade bool) (string, error) {
 		value := ClampBrightnessToConfig(BrightnessTarget(d) + delta)
-		return fmt.Sprintf("%.2f", value), SetBrightness(d, value)
+		return fmt.Sprintf("%.2f", value), setBrightnessTo(d, value, fade)
 	},
 }
 
@@ -130,7 +131,7 @@ var gammaChannel = channel{
 		}
 		return step, err
 	},
-	apply: func(d util.DisplayInfo, delta float64) (string, error) {
+	apply: func(d util.DisplayInfo, delta float64, _ bool) (string, error) {
 		value := ClampGammaToConfig(LastGamma(d) + delta)
 		return fmt.Sprint(value), Apply(d, -1, -1, value)
 	},
@@ -145,22 +146,24 @@ var colorTemperatureChannel = channel{
 		}
 		return float64(step), err
 	},
-	apply: func(d util.DisplayInfo, delta float64) (string, error) {
+	apply: func(d util.DisplayInfo, delta float64, _ bool) (string, error) {
 		value := ClampColorTemperatureToConfig(LastColorTemperature(d) + int64(math.Round(delta)))
 		return fmt.Sprint(value), Apply(d, value, -1, -1)
 	},
 }
 
-// stepOp returns the op implementation that changes the channel by --step in the direction.
-// Steps are coalesced, see coalescedStep.
+// stepOp returns the op implementation that changes the channel by --step in the direction, at once,
+// or fading with --fade. Steps are coalesced, see coalescedStep; steps with and without --fade apart.
 func (c channel) stepOp(direction float64) func(context.Context, daemon.Args) ([]string, error) {
 	return func(ctx context.Context, a daemon.Args) ([]string, error) {
 		step, err := c.step(a)
 		if err != nil {
 			return nil, err
 		}
+		fade := a.Flag("fade") == "true"
 
-		return coalescedStep(c.name+"|"+a.Flag("display"), direction*step, func(total float64) ([]string, error) {
+		key := c.name + "|" + a.Flag("display") + "|fade=" + strconv.FormatBool(fade)
+		return coalescedStep(key, direction*step, func(total float64) ([]string, error) {
 			displays, err := ParseDisplays(a.Flag("display"))
 			if err != nil {
 				return nil, err
@@ -168,7 +171,7 @@ func (c channel) stepOp(direction float64) func(context.Context, daemon.Args) ([
 
 			var lines []string
 			for _, d := range displays {
-				line, err := c.apply(d, total)
+				line, err := c.apply(d, total, fade)
 				if err != nil {
 					return nil, err
 				}
@@ -201,6 +204,15 @@ func runBrightness(ctx context.Context, a daemon.Args) ([]string, error) {
 		return []string{line}, err
 	}
 	return setBrightness(a.Flag("display"), value, a.Flag("format"), a.Flag("fade") == "true")
+}
+
+// setBrightnessTo sets the brightness of the display at once (and ends its fade), or with fade lets
+// the daemon fade to it, see SetBrightness.
+func setBrightnessTo(d util.DisplayInfo, value float64, fade bool) error {
+	if fade {
+		return SetBrightness(d, value)
+	}
+	return SetBrightnessNow(d, value)
 }
 
 // queryBrightness returns the formatted last set brightness of the given display
@@ -318,15 +330,16 @@ func runColorTemperature(ctx context.Context, a daemon.Args) ([]string, error) {
 }
 
 // resetEach applies a reset to every selected display and prints `printed` for each.
-func resetEach(reset func(util.DisplayInfo) error, printed string) func(context.Context, daemon.Args) ([]string, error) {
+func resetEach(reset func(d util.DisplayInfo, fade bool) error, printed string) func(context.Context, daemon.Args) ([]string, error) {
 	return func(ctx context.Context, a daemon.Args) ([]string, error) {
 		displays, err := ParseDisplays(a.Flag("display"))
 		if err != nil {
 			return nil, err
 		}
+		fade := a.Flag("fade") == "true"
 		var lines []string
 		for _, d := range displays {
-			if err := reset(d); err != nil {
+			if err := reset(d, fade); err != nil {
 				return nil, err
 			}
 			lines = append(lines, printed)

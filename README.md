@@ -425,13 +425,13 @@ Display: DisplayPort-1
 > system-control display redshift brightness -b 0.7 -d DisplayPort-2
 > system-control display redshift brightness -b 0.7 --fade
 > system-control display redshift brightness inc
-> system-control display redshift brightness dec
+> system-control display redshift brightness dec --fade
 > system-control display redshift brightness reset
 ```
 
-`-b <value>` sets the brightness at once and ends a running fade of that display, so `--watch` reports the value once.
-With the daemon running, `-b <value> --fade`, `inc`, `dec` and `reset` fade from the current value to the new one in
-the background and the command returns at once. The fade eases in and out.
+`-b <value>`, `inc`, `dec` and `reset` set the brightness at once and end a running fade of that display, so `--watch`
+reports the value once. With `--fade` and the daemon running, they fade from the current value to the new one in the
+background and the command returns at once. The fade eases in and out.
 `redshift.brightnessFadeDuration` (default `1s`, `0` turns it off) is the time for the whole range from
 `minimumBrightness` to `maximumBrightness`. Smaller changes take the square root of their share: a tenth of the range
 takes about a third of it, so small steps stay quick. A change during a fade turns from where it is at the speed it

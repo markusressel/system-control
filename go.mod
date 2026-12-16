@@ -3,7 +3,6 @@ module github.com/markusressel/system-control
 go 1.26.0
 
 require (
-	github.com/elliotchance/orderedmap/v2 v2.9.0
 	github.com/elliotchance/orderedmap/v3 v3.2.0
 	github.com/godbus/dbus/v5 v5.2.4
 	github.com/gofrs/flock v0.13.2

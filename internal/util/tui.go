@@ -8,7 +8,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/elliotchance/orderedmap/v2"
+	"github.com/elliotchance/orderedmap/v3"
 )
 
 const (
@@ -34,7 +34,7 @@ func PrintFormattedTableOrdered(title string, properties *orderedmap.OrderedMap[
 		fmt.Println(title)
 	}
 	w := tabwriter.NewWriter(os.Stdout, 1, 1, 1, ' ', 0)
-	for key, value := range properties.Iterator() {
+	for key, value := range properties.AllFromFront() {
 		_, _ = fmt.Fprintf(w, "  %s:\t%s\t\n", key, value)
 	}
 	_ = w.Flush()

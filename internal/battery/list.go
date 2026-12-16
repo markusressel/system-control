@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/elliotchance/orderedmap/v2"
+	"github.com/elliotchance/orderedmap/v3"
 	"github.com/markusressel/system-control/internal/util"
 )
 

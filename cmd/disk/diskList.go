@@ -3,7 +3,7 @@ package disk
 import (
 	"fmt"
 
-	"github.com/elliotchance/orderedmap/v2"
+	"github.com/elliotchance/orderedmap/v3"
 	diskutil "github.com/markusressel/system-control/internal/disk"
 	"github.com/markusressel/system-control/internal/util"
 	"github.com/spf13/cobra"

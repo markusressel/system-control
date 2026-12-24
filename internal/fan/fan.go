@@ -20,6 +20,7 @@ const (
 	TypeNumber = "number"
 	// defaultFanPolicyFileGlob is the fan policy of ASUS laptops, see fan.policyFileGlob in the configuration
 	defaultFanPolicyFileGlob = "/sys/devices/platform/asus-nb-wmi/hwmon/*/device/throttle_thermal_policy"
+	fanBoostModeFileName     = "fan_boost_mode"
 	intelPstateNoTurboFile   = "/sys/devices/system/cpu/intel_pstate/no_turbo"
 
 	// ModeDefault is the default fan mode.
@@ -82,6 +83,28 @@ func ReadMode() (int, error) {
 	return mode, nil
 }
 
+// writeFanPolicy writes the mode to the policy file. Some firmwares (e.g. ASUS M16) reject
+// some modes through throttle_thermal_policy with EIO, but accept them through the legacy
+// fan_boost_mode file next to it, which uses the same numbering.
+func writeFanPolicy(policyFile string, modeString string) error {
+	err := os.WriteFile(policyFile, []byte(modeString), 0)
+	if err == nil {
+		return nil
+	}
+
+	fallback := filepath.Join(filepath.Dir(policyFile), fanBoostModeFileName)
+	if fallback == policyFile {
+		return err
+	}
+	if _, statErr := os.Stat(fallback); statErr != nil {
+		return err
+	}
+	if fallbackErr := os.WriteFile(fallback, []byte(modeString), 0); fallbackErr != nil {
+		return err
+	}
+	return nil
+}
+
 // SetMode writes the fan mode to every policy file and switches the Intel turbo off in silent mode.
 func SetMode(mode int) error {
 	policyFiles, err := fanPolicyFiles()
@@ -91,7 +114,7 @@ func SetMode(mode int) error {
 
 	modeString := strconv.Itoa(mode)
 	for _, policyFile := range policyFiles {
-		if err := os.WriteFile(policyFile, []byte(modeString), 0); err != nil {
+		if err := writeFanPolicy(policyFile, modeString); err != nil {
 			return err
 		}
 	}

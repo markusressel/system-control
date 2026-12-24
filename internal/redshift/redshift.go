@@ -75,12 +75,14 @@ func LastColorTemperature(display util.DisplayInfo) int64 {
 	return lastSetColorTemperature
 }
 
-// LastBrightness returns the brightness last applied to the display.
+// LastBrightness returns the brightness last applied to the display, 1.0 (full) if none.
 func LastBrightness(display util.DisplayInfo) float64 {
 	key := KeyRedshiftBrightness + "." + display.Name
 	lastSetBrightness, err := persistence.ReadFloat(key)
 	if err != nil {
-		lastSetBrightness = -1
+		// Without a stored value the display has never been dimmed. -1 used to be clamped to
+		// 0.1, so the first color temperature change (e.g. redshift update) dimmed it to 10 %.
+		lastSetBrightness = 1.0
 	}
 	// Only clamp, never write back: a failed read must not overwrite the stored value.
 	return min(max(lastSetBrightness, 0.1), 1.0)

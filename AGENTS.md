@@ -30,7 +30,7 @@ Run the three CI checks before reporting a task done.
 - Persistence files (`internal/persistence`) are replaced atomically, keys must be plain file names.
 - Untracked `testdir/` is junk: never commit it. Stage explicitly, e.g.
   `git add -A -- . ':!testdir' ':!internal/persistence/key.sav'`.
-- Commit and push only when asked. Commit messages: prose, imperative first line, body explains why. End with
+- Commit messages: prose, imperative first line, body explains why. End with
   the `Co-Authored-By` line from the harness.
 
 ## Adding or changing a command

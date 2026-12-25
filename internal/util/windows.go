@@ -15,6 +15,9 @@ type Window struct {
 	Title   string
 }
 
+// windowPollInterval is the time between two looks at the window list. A variable for tests.
+var windowPollInterval = 500 * time.Millisecond
+
 var windowLineRegex = regexp.MustCompile(`^(0x[0-9a-fA-F]+)\s+(-?\d+)\s+(\S+)\s*(.*)$`)
 
 // ParseWindowList parses the output of `wmctrl -l`.
@@ -47,10 +50,31 @@ func ListOpenWindows() ([]Window, error) {
 	return windows, nil
 }
 
+// waitForWindowList is like ListOpenWindows, but tries again until ctx is done if a window
+// vanished while wmctrl was reading its properties. wmctrl then dies with a BadWindow X error,
+// which is to be expected while windows are closing.
+func waitForWindowList(ctx context.Context) ([]Window, error) {
+	for {
+		windows, err := ListOpenWindows()
+		if err == nil || !strings.Contains(err.Error(), "BadWindow") {
+			return windows, err
+		}
+
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(windowPollInterval):
+		}
+	}
+}
+
 // CloseAllWindows asks every open window to close and waits until all are gone.
 // It returns the windows that are still open after the timeout.
 func CloseAllWindows(timeout time.Duration) (remaining []Window, err error) {
-	windows, err := ListOpenWindows()
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+
+	windows, err := waitForWindowList(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -60,10 +84,8 @@ func CloseAllWindows(timeout time.Duration) (remaining []Window, err error) {
 		_, _ = ExecCommand("wmctrl", "-i", "-c", window.ID)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
 	for {
-		remaining, err = ListOpenWindows()
+		remaining, err = waitForWindowList(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -74,7 +96,7 @@ func CloseAllWindows(timeout time.Duration) (remaining []Window, err error) {
 		select {
 		case <-ctx.Done():
 			return remaining, nil
-		case <-time.After(500 * time.Millisecond):
+		case <-time.After(windowPollInterval):
 		}
 	}
 }
